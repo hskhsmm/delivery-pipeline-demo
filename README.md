@@ -40,6 +40,14 @@ curl -i 'http://127.0.0.1:18080/shipping-quote?subtotal=30000'
 `Dockerfile`은 로컬 Jenkins 발행 검증에 사용한 경량 Java 런타임 구성을 포함합니다. `jenkins.yml`의 이미지 목적지는 공개 Docker Hub 데모 저장소입니다.
 
 
+## 샌드박스 검증과 운영 승격
+
+별도 **Pipeline from SCM** 잡의 Script Path를 `Jenkinsfile.promote`로 지정합니다. 검증 에이전트에는 `kubectl`, `curl`, `jq`, Git, `gh`가 필요합니다. Jenkins에 샌드박스 접근용 kubeconfig를 Secret file `delivery-sandbox-kubeconfig`로 등록하고, 운영 실습 경로에 PR을 열 때 기존 `delivery-gitops-publisher` 자격 증명을 사용합니다. [공유 라이브러리의 승격 설정](https://github.com/hskhsmm/delivery-pipeline/blob/main/docs/reference.md#deploypromoteoptions)
+
+1. 샌드박스 GitOps PR을 병합하고 Argo CD에서 해당 이미지가 배포됐는지 확인합니다.
+2. 검증 잡에서 발행 아티팩트의 `image`와 `sourceRevision`, Argo CD의 샌드박스 GitOps 커밋 SHA를 입력합니다.
+3. 잡이 기대 digest의 롤아웃과 `/health`, 배송비 API를 확인합니다. 성공하면 `sandbox-verification.json`을 남기고 같은 이미지의 운영 실습 PR을 엽니다. 운영 실습 경로가 이미 같은 이미지를 사용 중이면 검증 기록만 남깁니다.
+
 ## 검증 결과
 
 Jenkins 빌드 #6에서 배송비 API의 HTTP 테스트 10개가 통과했습니다. Jenkins가 이미지를 발행하고 GitOps PR #2를 열었습니다. PR을 검토해 병합한 뒤 Argo CD가 `delivery-sandbox`에 새 이미지를 적용했고, 배포된 서비스에 직접 요청해 정상 응답, 무료 배송 경계값, 오류 응답을 확인했습니다. [배송비 API 배포 검증과 캡처](docs/evidence/shipping-quote.md)

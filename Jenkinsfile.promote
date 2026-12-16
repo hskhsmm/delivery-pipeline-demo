@@ -1,0 +1,42 @@
+@Library('delivery-pipeline@cfd421597b10954813587a669f2ce388bbc29de6') _
+
+properties([
+    disableConcurrentBuilds(),
+    parameters([
+        string(name: 'IMAGE', defaultValue: '', description: 'published-image.json의 image'),
+        string(name: 'SOURCE_REVISION', defaultValue: '', description: 'published-image.json의 sourceRevision'),
+        string(name: 'SANDBOX_REVISION', defaultValue: '', description: '샌드박스 Argo CD에 적용된 GitOps 커밋 SHA'),
+        string(name: 'RELEASE_NAME', defaultValue: 'shipping-ui-v2', description: '배포 PR에 표시할 릴리스명')
+    ])
+])
+
+// 처음 실행할 때 잡에 파라미터를 등록한다.
+if (![params.IMAGE, params.SOURCE_REVISION, params.SANDBOX_REVISION].any { it?.trim() }) {
+    echo 'Build with Parameters에서 발행 이미지와 두 커밋 SHA를 입력하세요.'
+    return
+}
+
+deploy.promote(
+    serviceName: 'delivery-demo',
+    image: params.IMAGE.trim(),
+    sourceRevision: params.SOURCE_REVISION.trim(),
+    sandboxRevision: params.SANDBOX_REVISION.trim(),
+    releaseName: params.RELEASE_NAME.trim(),
+    sandbox: [
+        context: 'kind-delivery-sandbox',
+        application: 'delivery-demo',
+        namespace: 'delivery-demo',
+        path: 'apps/delivery-demo',
+        kubeconfigCredentialsId: 'delivery-sandbox-kubeconfig'
+    ],
+    gitOps: [
+        repository: 'hskhsmm/delivery-pipeline-gitops',
+        manifest: 'apps/delivery-demo-prod/deployment.yaml',
+        credentialsId: 'delivery-gitops-publisher'
+    ],
+    smokeTest: '''
+        [ "$(curl -fsS --max-time 5 "$DELIVERY_SANDBOX_URL/health")" = ok ]
+        quote=$(curl -fsS --max-time 5 "$DELIVERY_SANDBOX_URL/shipping-quote?subtotal=35000&delivery=express")
+        printf '%s' "$quote" | jq -e '.shippingFee == 5000 and .total == 40000'
+    '''
+)
